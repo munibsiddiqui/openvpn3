@@ -17,6 +17,7 @@
 
 #include <map>
 #include <mutex>
+#include <cctype>
 #include <string>
 #include <cstring>
 #include <cstdint>
@@ -1159,10 +1160,22 @@ class OpenSSLContext : public SSLFactoryAPI
                 }
                 else
                 {
-                    os << ", cipher: " << desc;
+                    // The description ends in a newline; drop it so the
+                    // rest of the summary stays on the same line.
+                    std::string d(desc);
                     OPENSSL_free(desc);
+                    while (!d.empty() && std::isspace(static_cast<unsigned char>(d.back())))
+                        d.pop_back();
+                    os << ", cipher: " << d;
                 }
             }
+#if OPENSSL_VERSION_NUMBER >= 0x30200000L
+            // The key exchange group (e.g. X25519MLKEM768). TLS 1.3 cipher
+            // descriptions only say "Kx=any", so this is the only place the
+            // negotiated group shows up.
+            if (const char *group = SSL_get0_group_name(const_cast<::SSL *>(c_ssl)))
+                os << ", group: " << group;
+#endif
             // This has been changed in upstream SSL to have a const
             // parameter, so we cast away const for older versions compatibility
             // (Upstream commit: c04b66b18d1a90f0c6326858e4b8367be5444582)

@@ -21,6 +21,9 @@ with the small set of changes used by AtomSDK. Upstream `master` and the
    release contains it.
 2. **Add XOR scramble obfuscation support**: client support for the
    `scramble` directive (`xormask`, `xorptrpos`, `reverse`, `obfuscate`).
+3. **Log the negotiated key exchange group**: the SSL handshake log line
+   ends with `group: <name>` (OpenSSL 3.2+), so a connection shows whether
+   it used `X25519MLKEM768` or `X25519`.
 
 ## Updating to a new upstream release
 
