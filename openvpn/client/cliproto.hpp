@@ -352,6 +352,9 @@ class Session : ProtoContextCallbackInterface,
     {
         try
         {
+            // AtomSDK: descramble incoming packet (no-op unless "scramble" is configured)
+            scrambleBuffer(buf, proto_context.conf().scramble, true);
+
             OPENVPN_LOG_CLIPROTO("Transport RECV " << server_endpoint_render() << ' ' << proto_context.dump_packet(buf));
 
             // update current time
@@ -483,6 +486,8 @@ class Session : ProtoContextCallbackInterface,
                     {
                         // send packet via transport to destination
                         OPENVPN_LOG_CLIPROTO("Transport SEND " << server_endpoint_render() << ' ' << proto_context.dump_packet(buf));
+                        // AtomSDK: scramble outgoing data packet (no-op unless "scramble" is configured)
+                        scrambleBuffer(buf, proto_context.conf().scramble, false);
                         if (transport->transport_send(buf))
                             proto_context.update_last_sent();
                         else if (halt)
@@ -722,6 +727,20 @@ class Session : ProtoContextCallbackInterface,
     void control_net_send(const Buffer &net_buf) override
     {
         OPENVPN_LOG_CLIPROTO("Transport SEND " << server_endpoint_render() << ' ' << proto_context.dump_packet(net_buf));
+
+        // AtomSDK: scramble outgoing control packet. net_buf is owned by the
+        // reliability layer and may be retransmitted, so scramble a copy and
+        // never modify it in place.
+        const Scramble &scramble = proto_context.conf().scramble;
+        if (scramble.enabled())
+        {
+            BufferAllocated scrambled(net_buf.c_data(), net_buf.size(), 0);
+            scrambleBuffer(scrambled, scramble, false);
+            if (transport->transport_send_const(scrambled))
+                proto_context.update_last_sent();
+            return;
+        }
+
         if (transport->transport_send_const(net_buf))
             proto_context.update_last_sent();
     }

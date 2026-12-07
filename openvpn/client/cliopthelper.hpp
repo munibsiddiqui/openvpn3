@@ -32,6 +32,7 @@
 #include <openvpn/common/userpass.hpp>
 #include <openvpn/client/remotelist.hpp>
 #include <openvpn/client/cliconstants.hpp>
+#include <openvpn/client/scramble.hpp> // AtomSDK: scramble patch
 #include <openvpn/ssl/peerinfo.hpp>
 #include <openvpn/ssl/proto.hpp>
 #include <openvpn/ssl/proto_context_options.hpp>
@@ -165,6 +166,41 @@ class ParseClientConfig
                 const Option *o = options.get_ptr("allow-password-save");
                 if (o)
                     allowPasswordSave_ = parse_bool(*o, "allow-password-save", 1);
+            }
+
+            // AtomSDK: scramble (XOR obfuscation), see client/scramble.hpp
+            {
+                const Option *o = options.get_ptr("scramble");
+                if (o)
+                {
+                    o->min_args(2);
+                    Scramble sc;
+                    switch (scramble_method_from_string(o->get(1, 100)))
+                    {
+                    case XOR_MASK:
+                        o->min_args(3);
+                        sc.xormethod = XOR_MASK;
+                        sc.xormask = o->get(2, 255);
+                        sc.xormasklen = sc.xormask.length();
+                        break;
+                    case XOR_PTR_POS:
+                        sc.xormethod = XOR_PTR_POS;
+                        break;
+                    case REVERSE:
+                        sc.xormethod = REVERSE;
+                        break;
+                    case OBFUSCATE:
+                        o->min_args(3);
+                        sc.xormethod = OBFUSCATE;
+                        sc.xormask = o->get(2, 255);
+                        sc.xormasklen = sc.xormask.length();
+                        break;
+                    default:
+                        sc.xormethod = NONE;
+                        break;
+                    }
+                    scramble_ = sc;
+                }
             }
 
             // autologin
@@ -486,6 +522,12 @@ class ParseClientConfig
         return allowPasswordSave_;
     }
 
+    // AtomSDK: scramble configuration parsed from the "scramble" directive
+    const Scramble &scrambleConfig() const
+    {
+        return scramble_;
+    }
+
     // true if "setenv PUSH_PEER_INFO" or "push-peer-info" are defined
     bool pushPeerInfo() const
     {
@@ -784,6 +826,7 @@ class ParseClientConfig
     std::string userlockedUsername_;
     std::string profileName_;
     std::string friendlyName_;
+    Scramble scramble_; // AtomSDK: scramble patch
     bool autologin_;
     bool clientCertEnabled_;
     bool externalPki_;
